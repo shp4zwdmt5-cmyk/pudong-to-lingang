@@ -43,6 +43,20 @@
     ctx.fillStyle = o.color || '#000';
     ctx.fillText(s, x, y);
   }
+  // 折线等距取点：u∈[0,1] 沿折线走完全程，返回 [x, y, 切线角]
+  function routePoint(pts, u) {
+    var seg = [], total = 0, i, dx, dy, L;
+    for (i = 1; i < pts.length; i++) { dx = pts[i][0] - pts[i - 1][0]; dy = pts[i][1] - pts[i - 1][1]; L = Math.sqrt(dx * dx + dy * dy); seg.push(L); total += L; }
+    var d = ((u % 1) + 1) % 1 * total;
+    for (i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) {
+        var k = seg[i] ? clamp(d / seg[i], 0, 1) : 0;
+        return [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k), Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0])];
+      }
+      d -= seg[i];
+    }
+    return [pts[0][0], pts[0][1], 0];
+  }
   function poly(ctx, pts) {
     ctx.beginPath();
     for (var i = 0; i < pts.length; i++) { if (i) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]); }
@@ -258,6 +272,11 @@
     var x0 = portrait ? w * 0.08 : w * 0.585, x1 = portrait ? w * 0.92 : w * 0.945;
     var y0 = portrait ? h * 0.805 : h * 0.80, y1 = portrait ? h * 0.58 : h * 0.285;
     var i;
+    // 绘图区细点阵底纹
+    ctx.fillStyle = rgba(fg, 0.11);
+    for (var dy = y1 + 4; dy < y0 - 10; dy += 30) {
+      for (var dx = x0 + 18; dx < x1 - 6; dx += 30) ctx.fillRect(dx, dy, 1.4, 1.4);
+    }
     // 网格
     ctx.lineWidth = 1;
     for (i = 0; i <= 4; i++) {
@@ -276,19 +295,38 @@
     var Y = function (v) { return y0 - (v - 60) / (17752.28 - 60) * (y0 - y1); };
     var p = ease(clamp((t - 0.35) / 2.7, 0, 1));
     var yrHead = 1990 + 34 * p;
+    var N = 140, u, yy;
+    // 曲线下方面积渐变
+    if (p > 0.001) {
+      var grad = ctx.createLinearGradient(0, y1, 0, y0);
+      grad.addColorStop(0, rgba(accent, 0.28)); grad.addColorStop(0.55, rgba(accent, 0.10)); grad.addColorStop(1, rgba(accent, 0));
+      ctx.beginPath(); ctx.moveTo(X(1990), y0);
+      for (i = 0; i <= N * p; i++) { u = i / N; yy = 1990 + u * 34; ctx.lineTo(X(yy), Y(V(yy))); }
+      ctx.lineTo(X(yrHead), y0); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+    }
     // 曲线下竖线
     var stepPx = 7;
     ctx.lineWidth = 1;
     for (var px = x0 + 4; px < X(yrHead) - 2; px += stepPx) {
       var yr = 1990 + (px - x0) / (x1 - x0) * 34;
-      ctx.strokeStyle = rgba(accent, 0.16);
+      ctx.strokeStyle = rgba(accent, 0.20);
       ctx.beginPath(); ctx.moveTo(px, Y(V(yr))); ctx.lineTo(px, y0); ctx.stroke();
+    }
+    // 上升光粒
+    for (i = 0; i < 30; i++) {
+      var pmx = x0 + 10 + rnd(i + 41) * (x1 - x0 - 20);
+      var psp = 9 + rnd(i + 7) * 20;
+      var pcy = (rnd(i + 19) * 520 + t * psp) % 520;
+      var pmy = y0 - 12 - pcy;
+      if (pmy < y1 + 6) continue;
+      var pal2 = (1 - pcy / 520) * 0.55 * p;
+      ctx.beginPath(); ctx.arc(pmx + Math.sin(t * 0.6 + i * 1.7) * 7, pmy, 1 + rnd(i + 3) * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(i % 3 === 0 ? accent : fg, pal2); ctx.fill();
     }
     // 曲线
     ctx.beginPath();
-    var N = 140;
     for (i = 0; i <= N * p; i++) {
-      var u = i / N, yy = 1990 + u * 34;
+      u = i / N; yy = 1990 + u * 34;
       var qx = X(yy), qy = Y(V(yy));
       if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
     }
@@ -314,6 +352,22 @@
     text(ctx, '1990  GDP 约 60 亿元', x0 + 6, Y(60) - 18, { size: portrait ? 11 : 12.5, weight: 600, color: rgba(fg, 0.86), halo: bg });
     if (show2 > 0) {
       text(ctx, '2024  GDP 17752.28 亿元', x1 - 4, Y(17752.28) + 26, { size: portrait ? 11 : 12.5, weight: 700, color: rgba(accent, show2), align: 'right', halo: bg });
+    }
+    // 里程碑节点（随曲线生长依次点亮）
+    var MS = [
+      { yr: 2005, txt: '2005 综改试点' },
+      { yr: 2013, txt: '2013 自贸试验区' },
+      { yr: 2019, txt: '2019 临港新片区' }
+    ];
+    for (i = 0; i < MS.length; i++) {
+      var mr = MS[i];
+      var ap = clamp((p - (mr.yr - 1990) / 34) * 46, 0, 1);
+      if (ap <= 0) continue;
+      var mxp = X(mr.yr), myp = Y(V(mr.yr));
+      ctx.beginPath(); ctx.arc(mxp, myp, 5.4 * ap, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+      ctx.strokeStyle = rgba(accent, ap); ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.beginPath(); ctx.arc(mxp, myp, 2.3 * ap, 0, Math.PI * 2); ctx.fillStyle = rgba(accent, ap); ctx.fill();
+      if (!portrait) text(ctx, mr.txt, mxp - 9, myp - 18, { size: 11, weight: 600, color: rgba(fg, 0.9 * ap), align: 'right', halo: bg, haloA: 0.9 * ap });
     }
   }
 
@@ -434,6 +488,68 @@
     ctx.strokeStyle = rgba(fg, stage === 4 ? 0.85 : 0.55); ctx.lineWidth = 1.2; ctx.stroke();
     if (stage === 4) pulse(ctx, X(56), Y(58.2), t, accent, 15);
 
+    // ---------- 动态元素：航船、航线、水纹 ----------
+    // 水纹
+    [[75, 55, 0.12], [85, 46, 0.8], [87.5, 31, 0.45]].forEach(function (wv) {
+      var r0 = s * 0.62, wxp = X(wv[0]), wyp = Y(wv[1]) + Math.sin(t * 1.3 + wv[2] * 9) * 1.4;
+      ctx.strokeStyle = rgba(fg, 0.24); ctx.lineWidth = 1.25; ctx.beginPath();
+      ctx.arc(wxp - r0, wyp, r0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(wxp + r0, wyp, r0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    });
+    // 航船：沿东海航道自南向北缓行
+    var lane = [[97, 78], [95.6, 60], [95, 44], [92, 28], [90, 11]].map(function (pt) { return [X(pt[0]), Y(pt[1])]; });
+    for (var vi = 0; vi < 3; vi++) {
+      var vu = (t * 0.034 + vi * 0.34 + 0.06) % 1;
+      var vfade = Math.min(1, vu / 0.08, (1 - vu) / 0.08);
+      var vp = routePoint(lane, vu), vL = s * (stage === 4 ? 3.05 : 2.75);
+      var vGlow = stage === 4 ? 1 : 0.62;
+      ctx.save();
+      ctx.translate(vp[0], vp[1]);
+      ctx.rotate(vp[2] + Math.PI / 2 + Math.sin(t * 0.8 + vi) * 0.045);
+      // 尾迹：两条散开的虚线与一点浪花
+      ctx.strokeStyle = rgba(accent, 0.42 * vfade * vGlow); ctx.lineWidth = 1.2; ctx.setLineDash([2, 2.8]); ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(vL * 0.1, -vL * 0.5); ctx.lineTo(vL * 0.3, -vL * 1.35);
+      ctx.moveTo(-vL * 0.1, -vL * 0.5); ctx.lineTo(-vL * 0.3, -vL * 1.35);
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(0, -vL * 0.62, 1.3, 0, Math.PI * 2); ctx.fillStyle = rgba(accent, 0.55 * vfade * vGlow); ctx.fill();
+      // 船体（俯视：尖艏朝前，平艉在后）
+      ctx.beginPath();
+      ctx.moveTo(0, vL * 0.62); ctx.quadraticCurveTo(vL * 0.17, vL * 0.36, vL * 0.2, vL * 0.16);
+      ctx.lineTo(vL * 0.2, -vL * 0.42); ctx.lineTo(-vL * 0.2, -vL * 0.42); ctx.lineTo(-vL * 0.2, vL * 0.16);
+      ctx.quadraticCurveTo(-vL * 0.17, vL * 0.36, 0, vL * 0.62); ctx.closePath();
+      ctx.fillStyle = rgba(fg, (stage === 4 ? 0.92 : 0.84) * vfade); ctx.fill();
+      // 甲板集装箱（两排）
+      ctx.fillStyle = rgba(accent, vfade * vGlow);
+      ctx.fillRect(-vL * 0.13, -vL * 0.12, vL * 0.11, vL * 0.34);
+      ctx.fillRect(vL * 0.02, -vL * 0.12, vL * 0.11, vL * 0.34);
+      ctx.fillStyle = rgba(bg, 0.42 * vfade);
+      ctx.fillRect(-vL * 0.13, -vL * 0.01, vL * 0.26, vL * 0.035);
+      ctx.fillRect(-vL * 0.13, vL * 0.09, vL * 0.26, vL * 0.035);
+      // 驾驶楼
+      ctx.fillStyle = rgba(bg, 0.5 * vfade);
+      ctx.fillRect(-vL * 0.12, -vL * 0.36, vL * 0.24, vL * 0.17);
+      ctx.restore();
+      if (stage === 4) { ctx.beginPath(); ctx.arc(vp[0], vp[1], 2, 0, Math.PI * 2); ctx.fillStyle = rgba(accent, 0.9 * vfade); ctx.fill(); }
+    }
+    // 航线：客机自浦东机场向东北海面飞离
+    var A0 = [X(66.4), Y(31.2)], A1 = [X(80), Y(15.5)], A2 = [X(99.5), Y(8.2)];
+    ctx.strokeStyle = rgba(fg, 0.16); ctx.lineWidth = 1.1; ctx.setLineDash([2, s * 0.42]);
+    ctx.beginPath(); ctx.moveTo(A0[0], A0[1]);
+    for (var ai = 1; ai <= 24; ai++) { var au = ai / 24, aq = 1 - au; ctx.lineTo(aq * aq * A0[0] + 2 * aq * au * A1[0] + au * au * A2[0], aq * aq * A0[1] + 2 * aq * au * A1[1] + au * au * A2[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
+    var fu = (t * 0.06 + 0.1) % 1, ffade = Math.min(1, fu / 0.1, (1 - fu) / 0.12);
+    var fq = 1 - fu;
+    var fx = fq * fq * A0[0] + 2 * fq * fu * A1[0] + fu * fu * A2[0];
+    var fy = fq * fq * A0[1] + 2 * fq * fu * A1[1] + fu * fu * A2[1];
+    var ftx = 2 * fq * (A1[0] - A0[0]) + 2 * fu * (A2[0] - A1[0]), fty = 2 * fq * (A1[1] - A0[1]) + 2 * fu * (A2[1] - A1[1]);
+    var fa = Math.atan2(fty, ftx), fl = s * 1.05;
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(fa);
+    ctx.beginPath();
+    ctx.moveTo(fl * 1.15, 0); ctx.lineTo(-fl * 0.8, fl * 0.62); ctx.lineTo(-fl * 0.34, 0); ctx.lineTo(-fl * 0.8, -fl * 0.62); ctx.closePath();
+    ctx.fillStyle = rgba(fg, 0.74 * ffade); ctx.fill();
+    ctx.restore();
+
     // ---------- 文字 ----------
     var seaCol = rgba(fg, 0.45);
     text(ctx, '长江口', X(55.5), Y(5.4), { size: F(11), weight: 500, color: seaCol, align: 'center' });
@@ -540,11 +656,16 @@
     var bg = pal.bg, fg = pal.fg, accent = pal.accent;
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     var portrait = w / h < 1.05;
-    var base = h * 0.905, n = portrait ? 34 : 60;
+    var base = h * 0.875, n = portrait ? 34 : 60;
     var x0 = portrait ? w * 0.02 : w * 0.30, x1 = w + 10;
     var gap = (x1 - x0) / n;
     var maxH = portrait ? h * 0.34 : h * 0.60;
     var j, i;
+    // 暖色光晕，托出右侧增量区
+    var icx = portrait ? w * 0.6 : w * 0.74;
+    var glow = ctx.createRadialGradient(icx, base - maxH * 0.32, 8, icx, base - maxH * 0.32, w * 0.46);
+    glow.addColorStop(0, rgba(accent, 0.17)); glow.addColorStop(0.5, rgba(accent, 0.055)); glow.addColorStop(1, rgba(accent, 0));
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
     for (j = 1; j <= 3; j++) {
       var gy = base - j * maxH * 0.27;
       ctx.strokeStyle = rgba(fg, 0.055); ctx.lineWidth = 1;
@@ -552,15 +673,39 @@
     }
     ctx.strokeStyle = rgba(fg, 0.28); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, base + 0.5); ctx.lineTo(w, base + 0.5); ctx.stroke();
+    var refMax = portrait ? 46 : 78;
+    var refG = ctx.createLinearGradient(0, base + 3, 0, base + 3 + refMax);
+    refG.addColorStop(0, rgba(fg, 0.12)); refG.addColorStop(1, rgba(fg, 0));
     for (i = 0; i < n; i++) {
       var u = i / (n - 1);
       var g = ease(clamp((t * 0.5 - u * 1.25) / 0.7, 0, 1));
       var hh = (Math.pow(u, 2.35) * 0.86 + 0.03 + 0.03 * rnd(i)) * maxH * g;
       var bx = x0 + i * gap, bw = gap * 0.62;
       if (hh < 0.5) continue;
+      // 水面倒影
+      ctx.fillStyle = refG; ctx.fillRect(bx, base + 3, bw, hh * 0.46);
       ctx.fillStyle = rgba(fg, 0.10 + 0.08 * u);
       ctx.fillRect(bx, base - hh, bw, hh);
       if (i % 2 === 0 && hh > 6) { ctx.fillStyle = rgba(accent, 0.9); ctx.fillRect(bx, base - hh - 5, bw, 2.2); }
+    }
+    // 向上升腾的光点
+    for (i = 0; i < 28; i++) {
+      var su = 0.14 + 0.86 * rnd(i + 53);
+      var sx = x0 + su * (x1 - x0);
+      var cyc = (rnd(i + 29) * 460 + t * (10 + rnd(i + 13) * 16)) % 460;
+      var top = base - (Math.pow(su, 2.35) * 0.86 + 0.04) * maxH;
+      var sy = top - 8 - cyc;
+      if (sy < 8) continue;
+      var sa = (1 - cyc / 460) * 0.8 * clamp(t * 0.4 - su * 1.2, 0, 1);
+      ctx.beginPath(); ctx.arc(sx + Math.sin(t * 0.8 + i) * 5, sy, 1 + rnd(i + 5) * 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(i % 2 ? accent : fg, sa); ctx.fill();
+    }
+    // 年份轴
+    var yrs = [1990, 2000, 2010, 2024];
+    for (i = 0; i < yrs.length; i++) {
+      var uy = (yrs[i] - 1990) / 34;
+      var ux = x0 + uy * ((w - 10) - x0);
+      text(ctx, String(yrs[i]), i === yrs.length - 1 ? w - 8 : ux, base + 18, { size: portrait ? 10 : 11, weight: 500, fam: MONO, color: rgba(fg, 0.5), align: i === yrs.length - 1 ? 'right' : (i === 0 ? 'left' : 'center') });
     }
   }
 
@@ -689,6 +834,30 @@
     // 地平线
     ctx.strokeStyle = rgba(fg, 0.5); ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(0, hy + 0.5); ctx.lineTo(w, hy + 0.5); ctx.stroke();
+    // 远处航船（地平线上，位于文字栏与旭日之间）
+    var dxs = cx - R * 1.55, Ld = portrait ? 26 : 40;
+    ctx.fillStyle = rgba(fg, 0.46);
+    ctx.beginPath();
+    ctx.moveTo(dxs, hy - 2); ctx.lineTo(dxs + Ld, hy - 2); ctx.lineTo(dxs + Ld * 0.92, hy + 2.5); ctx.lineTo(dxs + Ld * 0.08, hy + 2.5); ctx.closePath(); ctx.fill();
+    ctx.fillRect(dxs + Ld * 0.26, hy - 8, Ld * 0.1, 6); ctx.fillRect(dxs + Ld * 0.4, hy - 8, Ld * 0.1, 6); ctx.fillRect(dxs + Ld * 0.54, hy - 8, Ld * 0.08, 6);
+    ctx.fillRect(dxs + Ld * 0.7, hy - 12, Ld * 0.17, 10); ctx.fillRect(dxs + Ld * 0.76, hy - 15, Math.max(1.4, Ld * 0.035), 4);
+    // 海鸥
+    var gulls = [[-2.15, -0.82, 9], [-1.42, -1.22, 7.2], [-0.46, -1.58, 10], [0.58, -1.12, 7.6], [1.66, -0.66, 8.6]];
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (i = 0; i < gulls.length; i++) {
+      var gu = gulls[i];
+      var flap = Math.sin(t * (2.4 + i * 0.33) + i * 1.9);
+      var ggx = cx + R * gu[0] + Math.sin(t * 0.3 + i * 1.3) * R * 0.075;
+      var ggy = cy + R * gu[1] + Math.cos(t * 0.42 + i) * R * 0.03;
+      var gs = gu[2] * (portrait ? 0.85 : 1);
+      var wy = gs * (0.08 + 0.36 * flap);
+      ctx.strokeStyle = rgba(fg, 0.7); ctx.lineWidth = Math.max(1.3, gs * 0.21);
+      ctx.beginPath();
+      ctx.moveTo(ggx - gs, ggy - wy);
+      ctx.quadraticCurveTo(ggx - gs * 0.46, ggy - wy * 0.2, ggx, ggy);
+      ctx.quadraticCurveTo(ggx + gs * 0.46, ggy - wy * 0.2, ggx + gs, ggy - wy);
+      ctx.stroke();
+    }
     // 海面
     water(ctx, w, h, hy, t + 2, fg, accent, cx, R, false);
     // 码头

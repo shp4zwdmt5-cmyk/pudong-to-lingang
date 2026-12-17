@@ -18,27 +18,29 @@
   /* ---------- 线稿小插图（案例卡片） ---------- */
   var VIG = {
     port: '<svg class="vig" viewBox="0 0 220 112" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-      + '<circle cx="174" cy="62" r="24" fill="var(--accent)" stroke="none" opacity=".92"/>'
+      + '<circle class="v-sun" cx="174" cy="62" r="24" fill="var(--accent)" stroke="none" opacity=".92"/>'
       + '<path d="M0 80h220" stroke-opacity=".45"/>'
-      + '<path d="M8 89h34M56 95h22M150 92h30M186 102h24M20 104h30" stroke-opacity=".4"/>'
+      + '<g class="v-drift"><path d="M8 89h34M56 95h22M150 92h30M186 102h24M20 104h30" stroke-opacity=".4"/></g>'
       + '<path d="M90 80V46M122 80V46M90 53l32 13M122 53l-32 13M82 44h48M96 44V28h20v16M100 28l-24 5M116 28l16 4"/>'
-      + '<path d="M104 32v17" stroke-opacity=".7"/><rect x="96" y="49" width="18" height="9" fill="var(--accent)" stroke="var(--accent)"/>'
+      + '<g class="v-bob"><path d="M104 32v17" stroke-opacity=".7"/><rect x="96" y="49" width="18" height="9" fill="var(--accent)" stroke="var(--accent)"/>'
       + '<path d="M14 88h84l-9 13H24z" fill="currentColor" stroke="none"/>'
-      + '<path d="M28 88V76h44v12M36 76V66h24v10M42 80h46v8" stroke-width="1.4"/></svg>',
+      + '<path d="M28 88V76h44v12M36 76V66h24v10M42 80h46v8" stroke-width="1.4"/></g></svg>',
     factory: '<svg class="vig" viewBox="0 0 220 112" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
       + '<path d="M8 98h204" stroke-opacity=".45"/>'
       + '<path d="M16 98V68l22-14v14l22-14v14l22-14v44z"/>'
       + '<path d="M40 76h6M62 76h6M40 86h6M62 86h6" stroke-opacity=".55"/>'
       + '<path d="M118 98V58h14V34h12v24h14v40z"/>'
       + '<path d="M124 66h8M138 66h8M124 78h8M138 78h8" stroke-opacity=".55"/>'
-      + '<circle cx="186" cy="38" r="13" stroke-dasharray="4 5"/><circle cx="186" cy="38" r="3.2" fill="var(--accent)" stroke="none"/>'
+      + '<g class="v-smoke" fill="currentColor" stroke="none"><circle cx="138" cy="27" r="3.4" opacity=".3"/><circle cx="145" cy="18" r="2.6" opacity=".2"/><circle cx="138" cy="10" r="2" opacity=".13"/></g>'
+      + '<circle class="v-ripple" cx="186" cy="38" r="13" stroke="var(--accent)" stroke-width="1.4"/>'
+      + '<g class="v-spin"><circle cx="186" cy="38" r="13" stroke-dasharray="4 5"/></g><circle cx="186" cy="38" r="3.2" fill="var(--accent)" stroke="none"/>'
       + '<path d="M186 51l-10 22h-20M176 62l12-8"/><rect x="142" y="74" width="20" height="13" fill="var(--accent)" stroke="var(--accent)"/>'
       + '<path d="M148 67v7M156 67v7" stroke-opacity=".7"/></svg>',
     lake: '<svg class="vig" viewBox="0 0 220 112" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-      + '<circle cx="152" cy="64" r="36"/><circle cx="152" cy="64" r="24" stroke-opacity=".6"/><circle cx="152" cy="64" r="12" stroke-opacity=".38"/><circle cx="152" cy="64" r="2.6" fill="var(--accent)" stroke="none"/>'
+      + '<circle cx="152" cy="64" r="36"/><circle cx="152" cy="64" r="24" stroke-opacity=".6"/><circle cx="152" cy="64" r="12" stroke-opacity=".38"/><circle class="v-ripple" cx="152" cy="64" r="12" stroke="var(--accent)" stroke-width="1.4"/><circle cx="152" cy="64" r="2.6" fill="var(--accent)" stroke="none"/>'
       + '<path d="M8 98V74h14V52h10v22h8V62h18v36z"/>'
       + '<path d="M56 98V84h14v14M76 98V70h10v28z" stroke-opacity=".7"/>'
-      + '<path d="M0 98h220M112 30l8-6 8 6M128 24l6-4 6 4" stroke-opacity=".5"/></svg>'
+      + '<path d="M0 98h220" stroke-opacity=".5"/><g class="v-drift"><path d="M112 30l8-6 8 6M128 24l6-4 6 4" stroke-opacity=".55"/></g></svg>'
   };
 
   /* ============================================================
@@ -417,6 +419,18 @@
         '<li><b>中期</b><span>制度集成与产业链补链，形成可复制成果</span></li>' +
         '<li><b>长期</b><span>区域协同，把开放优势转化为长三角共享收益</span></li>' +
         '</ul>' +
+        '<div class="stair" aria-hidden="true">' +
+        '<svg viewBox="0 0 320 98" fill="none">' +
+        '<path class="s-arrow" d="M10 72 C 56 72, 74 62, 108 58 S 180 42, 214 36 S 272 20, 302 12" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="1 5" stroke-linecap="round"/>' +
+        '<path d="M291 7.5 L303 12 L294.5 19.5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<line x1="4" y1="92" x2="316" y2="92" stroke="currentColor" stroke-opacity=".3"/>' +
+        '<rect class="s-bar" style="--i:0" x="14" y="64" width="76" height="28" fill="var(--accent)" opacity=".26"/>' +
+        '<rect class="s-bar" style="--i:1" x="110" y="46" width="76" height="46" fill="var(--accent)" opacity=".46"/>' +
+        '<rect class="s-bar" style="--i:2" x="206" y="24" width="76" height="68" fill="var(--accent)" opacity=".74"/>' +
+        '<text class="s-label" x="52" y="83" text-anchor="middle">近期</text>' +
+        '<text class="s-label" x="148" y="83" text-anchor="middle">中期</text>' +
+        '<text class="s-label" x="244" y="83" text-anchor="middle">长期</text>' +
+        '</svg></div>' +
         '<p class="footnote">五项建议不宜同时铺开，次序失当将影响政策效果。政策与数据来源：国务院《临港新片区总体方案》、上海市人民政府《临港新片区管理办法》、浦东新区统计公报、临港新片区管委会公开数据。</p>' +
         '</aside>' +
         '</div>',
