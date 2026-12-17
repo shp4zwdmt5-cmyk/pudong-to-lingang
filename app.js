@@ -519,6 +519,10 @@
     var st = { cv: cv, paint: ch.paint ? ART[ch.paint] : null, pal: ch.pal, opts: ch.opts || null, w: 0, h: 0, d: 1, ctx: null, t0: performance.now(), dirty: true };
     sec._st = st;
     cv.style.background = ch.pal.bg;
+    /* 每页自带调色板：离场或尚未登场时，页内文字、遮罩保持本色，不随当前页变色 */
+    sec.style.setProperty('--paper', ch.pal.bg);
+    sec.style.setProperty('--ink', ch.pal.fg);
+    sec.style.setProperty('--accent', ch.pal.accent);
     fit(sec);
   });
 
@@ -562,14 +566,28 @@
   var cur = -1;
   function setActive(i, opts) {
     if (i < 0 || i >= TOTAL || i === cur) return;
+    var prev = cur;
     cur = i;
     var ch = CH[i], sec = scenes[i];
     root.style.setProperty('--paper', ch.pal.bg);
     root.style.setProperty('--ink', ch.pal.fg);
     root.style.setProperty('--accent', ch.pal.accent);
-    scenes.forEach(function (s, j) { if (j !== i) s.classList.remove('is-active'); });
+    /* 离场页先钉住文字（.leaving），随页面滑出、不回落；稍后再放开，下次进入可重新入场 */
+    if (prev >= 0 && scenes[prev] !== sec) {
+      var old = scenes[prev];
+      old.classList.add('leaving');
+      old.classList.remove('is-active');
+      clearTimeout(old._lt);
+      old._lt = setTimeout(function () { old.classList.remove('leaving'); }, 1500);
+    }
+    if (sec.classList.contains('leaving')) {
+      clearTimeout(sec._lt);
+      sec.classList.remove('leaving');
+      void sec.offsetWidth; /* 先回到未揭示态，再加 is-active 才能触发过渡 */
+    }
     sec.classList.add('is-active');
-    sec._st.t0 = performance.now();
+    /* 从平滑滚动 / 翻页动画进入时保留已开始的插画时间轴，避免画面从 0 重播闪一下 */
+    if (!(opts && (opts.fromScroll || opts.keepT))) sec._st.t0 = performance.now();
     sec._st.dirty = true;
     elCur.textContent = pad(i);
     elSec.textContent = ch.sec;
@@ -584,22 +602,63 @@
     }
   }
 
-  /* ---------- navigation ---------- */
+  /* ---------- navigation：自绘翻页动画 ----------
+     一次翻页 = 滚动位置按缓入缓出曲线逐帧逼近目标（单页约 0.79s，跨多页封顶 1.18s）；
+     行程约 42% 时新页“登场”：调色板与顶栏切换、文字开始入场，而它的插画从起跑起就在画面里连续生长。 */
   var lockUntil = 0, acc = 0;
+  var move = null;
+  function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  function stopMove() {
+    if (!move) return;
+    cancelAnimationFrame(move.raf);
+    move = null;
+    root.classList.remove('is-moving');
+  }
   function goTo(i, instant) {
     i = Math.max(0, Math.min(TOTAL - 1, i));
-    if (i === cur) return;
-    lockUntil = performance.now() + 950; acc = 0;
-    setActive(i);
-    var top = scenes[i].offsetTop;
-    if (reduced || instant) { window.scrollTo(0, top); return; }
-    try { window.scrollTo({ top: top, behavior: 'smooth' }); }
-    catch (e) { window.scrollTo(0, top); }
-    /* 兜底：若平滑滚动被浏览器/系统打断而未到达目标，强制落到该页 */
-    clearTimeout(goTo._t);
-    goTo._t = setTimeout(function () {
-      if (cur === i && Math.abs((window.scrollY || window.pageYOffset || 0) - top) > 2) window.scrollTo(0, top);
-    }, 1100);
+    if (move && move.i === i) return;
+    if (i === cur && !move) return;
+    var from = window.pageYOffset || root.scrollTop || 0;
+    var to = scenes[i].offsetTop;
+    var dist = Math.abs(to - from);
+    stopMove();
+    acc = 0;
+    if (reduced || instant || dist < 2) {
+      lockUntil = 0;
+      setActive(i);
+      window.scrollTo(0, to);
+      return;
+    }
+    var pages = dist / Math.max(1, window.innerHeight);
+    var dur = Math.round(Math.min(1180, 640 + 150 * Math.min(pages, 1) + 55 * Math.max(0, pages - 1)));
+    var t0 = performance.now();
+    var tgt = scenes[i];
+    /* 起跑就把目标页插画重置到 0：滑入途中它连续生长，而不是先亮出完成态再重播 */
+    tgt._st.t0 = t0; tgt._st.dirty = true;
+    var m = { i: i, to: to, t0: t0, dur: dur, crossed: false, raf: 0 };
+    move = m;
+    lockUntil = t0 + dur * 0.84 + 70;
+    root.classList.add('is-moving');
+    var step = function (now) {
+      if (move !== m) return;
+      var k = Math.min(1, Math.max(0, (now - t0) / dur));
+      window.scrollTo(0, from + (to - from) * easeInOutCubic(k));
+      if (!m.crossed) {
+        if (k >= 0.42) {
+          m.crossed = true;
+          setActive(i, { keepT: true });
+        } else if (tgt._st.paint && i !== cur) {
+          drawAt(tgt, (now - t0) / 1000);
+        }
+      }
+      if (k < 1) { m.raf = requestAnimationFrame(step); }
+      else {
+        window.scrollTo(0, to);
+        move = null;
+        root.classList.remove('is-moving');
+      }
+    };
+    m.raf = requestAnimationFrame(step);
   }
   function go(dir) {
     var now = performance.now();

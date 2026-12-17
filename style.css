@@ -18,6 +18,8 @@ html{
   background:#0c0b09;
   -webkit-text-size-adjust:100%;
 }
+/* 程序翻页期间暂停吸附，由 JS 逐帧控制滚动，避免与浏览器吸附互相打断 */
+html.is-moving{scroll-snap-type:none!important;}
 body{
   margin:0; font-family:var(--sans); color:var(--ink); background:var(--paper);
   overflow-x:hidden; -webkit-font-smoothing:antialiased;
@@ -100,9 +102,11 @@ a{color:inherit}
 html.js .copy .rv{opacity:0; transform:translateY(26px);}
 html.js .scene.is-active .copy .rv{
   opacity:1; transform:none;
-  transition:opacity .85s ease, transform .95s var(--ease);
+  transition:opacity .8s ease, transform .92s var(--ease);
   transition-delay:calc(var(--d,0) * 1ms);
 }
+/* 离场页：文字保持已揭示状态随页面滑出，不向下回落 */
+html.js .scene.leaving .copy .rv{opacity:1; transform:none; transition:none;}
 
 /* shared type */
 .col{width:min(43vw,780px); max-width:100%;}
